@@ -9,6 +9,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Sinhala:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script>
         tailwind.config = {
             theme: {
@@ -37,6 +38,10 @@
         ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
         ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
 
+        .viewer-locked .admin-only {
+            display: none !important;
+        }
+
         @media print {
             .no-print { display: none !important; }
             body { background: #fff !important; }
@@ -48,322 +53,360 @@
 </head>
 <body class="min-h-screen flex flex-col bg-stone-100 text-slate-800 antialiased selection:bg-emerald-200 selection:text-emerald-900">
 
-    <!-- Offline Status Banner -->
-    <div id="offline-banner" class="no-print hidden bg-amber-900 text-amber-100 text-xs font-semibold text-center py-1.5 px-3">
-        ⚠️ Offline Mode — ඔබගේ දත්ත මෙම උපාංගයේ (localStorage) ආරක්ෂිතව ක්‍රියාත්මක වේ.
-    </div>
-
-    <!-- Header -->
-    <header class="bg-gradient-to-r from-emerald-950 via-emerald-900 to-teal-900 text-white shadow-lg sticky top-0 z-30">
-        <div class="max-w-6xl mx-auto px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
-            <div class="flex items-center gap-3">
-                <div class="bg-amber-400/20 border border-amber-300/30 p-2.5 rounded-2xl text-amber-300 shadow-inner">
+    <!-- Login Screen -->
+    <div id="auth-gate" class="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-emerald-950 via-emerald-900 to-teal-900">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 sm:p-8 shadow-2xl border border-emerald-200/40">
+            <div class="flex items-center gap-3 mb-5">
+                <div class="bg-emerald-900 text-amber-300 p-3 rounded-2xl">
                     <i data-lucide="gem" class="w-7 h-7"></i>
                 </div>
                 <div>
-                    <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-white">පතල් වියදම් පොත</h1>
-                    <p class="text-xs sm:text-sm text-emerald-200 font-medium">දෛනික පතල් වියදම්, මුර, සේවක පැමිණීම සහ සටහන්</p>
+                    <h1 class="text-xl font-extrabold text-slate-900">පතල් වියදම් පොත</h1>
+                    <p class="text-xs text-slate-500">Cloud Login (Admin / Read-Only Viewer)</p>
                 </div>
             </div>
 
-            <div class="no-print flex flex-wrap items-center gap-2">
-                <button type="button" onclick="exportBackupJSON()" class="flex items-center gap-1.5 bg-teal-800 hover:bg-teal-700 text-white text-xs sm:text-sm font-semibold px-3 py-2.5 rounded-xl border border-teal-500/40 transition" title="JSON Backup බාගන්න">
-                    <i data-lucide="hard-drive-download" class="w-4 h-4 text-amber-300"></i>
-                    <span>Backup</span>
+            <form id="login-form" class="space-y-4">
+                <div>
+                    <label for="login-email" class="block text-xs font-bold text-slate-700 mb-1">Email</label>
+                    <input type="email" id="login-email" required placeholder="name@example.com" class="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm focus:border-emerald-600 focus:outline-none">
+                </div>
+                <div>
+                    <label for="login-password" class="block text-xs font-bold text-slate-700 mb-1">Password</label>
+                    <input type="password" id="login-password" required placeholder="••••••••" class="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm focus:border-emerald-600 focus:outline-none">
+                </div>
+                <button type="submit" id="login-submit-btn" class="w-full bg-emerald-800 hover:bg-emerald-900 text-white font-bold py-3 rounded-xl transition cursor-pointer">
+                    Log In
                 </button>
-                <button type="button" onclick="document.getElementById('restore-file-input').click()" class="flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-white text-xs sm:text-sm font-semibold px-3 py-2.5 rounded-xl border border-slate-500/40 transition" title="JSON Backup Restore කරන්න">
-                    <i data-lucide="upload" class="w-4 h-4 text-emerald-300"></i>
-                    <span>Restore</span>
-                </button>
-                <input type="file" id="restore-file-input" accept="application/json,.json" class="hidden" onchange="handleRestoreJSON(event)">
-
-                <button type="button" onclick="window.print()" class="flex items-center gap-1.5 bg-white/15 hover:bg-white/25 text-white text-xs sm:text-sm font-semibold px-3 py-2.5 rounded-xl border border-white/20 transition" title="Print / PDF Report">
-                    <i data-lucide="printer" class="w-4 h-4 text-amber-300"></i>
-                    <span class="hidden sm:inline">Print / PDF</span>
-                </button>
-
-                <button type="button" onclick="copyWhatsAppSummary()" class="flex items-center gap-1.5 bg-emerald-700 hover:bg-emerald-600 text-white text-xs sm:text-sm font-semibold px-3 py-2.5 rounded-xl border border-emerald-500/40 transition">
-                    <i data-lucide="share-2" class="w-4 h-4 text-amber-300"></i>
-                    <span class="hidden sm:inline">WhatsApp</span>
-                </button>
-                <button type="button" onclick="exportToCSV()" class="flex items-center gap-1.5 bg-amber-500 hover:bg-amber-400 text-emerald-950 text-xs sm:text-sm font-bold px-3.5 py-2.5 rounded-xl transition">
-                    <i data-lucide="download" class="w-4 h-4"></i>
-                    <span>CSV</span>
-                </button>
-            </div>
+                <p id="login-error" class="text-xs font-semibold text-rose-600 min-h-[1rem]"></p>
+            </form>
         </div>
-    </header>
+    </div>
 
-    <main class="flex-grow max-w-6xl w-full mx-auto px-4 py-6 space-y-6">
-        <div id="toast-container" class="no-print fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+    <!-- Main App -->
+    <div id="app-shell" class="hidden min-h-screen flex flex-col">
+        <div id="sync-banner" class="no-print bg-emerald-950 text-emerald-100 text-xs font-semibold text-center py-1.5 px-3">
+            🔄 Supabase Sync සූදානම් වෙමින් පවතී...
+        </div>
 
-        <!-- 1. Summary Cards (Top) -->
-        <section aria-label="වියදම් සාරාංශය" class="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div class="bg-gradient-to-br from-emerald-900 to-emerald-800 text-white rounded-2xl p-5 shadow-md border border-emerald-700/50 relative overflow-hidden">
-                <div class="flex items-center justify-between mb-2">
-                    <span class="text-emerald-200 text-sm font-semibold">මුළු වියදම (මෙම මුරය)</span>
-                    <span class="bg-emerald-950/50 text-amber-300 text-xs px-2.5 py-1 rounded-lg font-medium border border-emerald-600/40">සම්පූර්ණ එකතුව</span>
-                </div>
-                <div id="total-expense-display" class="text-3xl sm:text-4xl font-extrabold tracking-tight text-white mt-1">රු. 0.00</div>
-                <p id="total-count-display" class="text-xs text-emerald-200 mt-2 flex items-center gap-1">
-                    <i data-lucide="receipt" class="w-3.5 h-3.5"></i> වියදම් වාර්තා 0 කි
-                </p>
-            </div>
-
-            <div class="bg-white rounded-2xl p-5 shadow-sm border border-stone-200/80 flex flex-col justify-between">
-                <div class="flex items-center justify-between mb-2">
-                    <span class="text-slate-500 text-sm font-semibold">අද දවසේ වියදම</span>
-                    <div class="p-2 bg-amber-50 text-amber-600 rounded-xl"><i data-lucide="calendar-check" class="w-5 h-5"></i></div>
-                </div>
-                <div>
-                    <div id="today-expense-display" class="text-2xl sm:text-3xl font-bold text-slate-800">රු. 0.00</div>
-                    <p id="today-date-label" class="text-xs text-slate-400 mt-1.5 font-medium"></p>
-                </div>
-            </div>
-
-            <div class="bg-white rounded-2xl p-5 shadow-sm border border-stone-200/80 flex flex-col justify-between">
-                <div class="flex items-center justify-between mb-2">
-                    <span class="text-slate-500 text-sm font-semibold">මෙම මාසයේ වියදම</span>
-                    <div class="p-2 bg-teal-50 text-teal-600 rounded-xl"><i data-lucide="calendar-range" class="w-5 h-5"></i></div>
-                </div>
-                <div>
-                    <div id="month-expense-display" class="text-2xl sm:text-3xl font-bold text-slate-800">රු. 0.00</div>
-                    <p id="month-name-label" class="text-xs text-slate-400 mt-1.5 font-medium"></p>
-                </div>
-            </div>
-        </section>
-
-        <!-- 2. Monthly Work Attendance Calendar (Top) -->
-        <section aria-label="මාසික වැඩ දින දර්ශනය" class="bg-white rounded-2xl shadow-sm border border-stone-200 p-5 sm:p-6">
-            <div class="flex flex-wrap items-center justify-between gap-4 mb-5 pb-3 border-b border-stone-100">
-                <div>
-                    <h2 class="text-lg font-bold text-slate-800 flex items-center gap-2">
-                        <span class="bg-teal-100 text-teal-800 p-1.5 rounded-lg"><i data-lucide="calendar-days" class="w-5 h-5"></i></span>
-                        මාසික වැඩ කළ / නොකළ දින දර්ශනය
-                    </h2>
-                    <p class="text-xs text-slate-500 mt-1">දිනයක් මත ක්ලික් කර එදා වැඩ කළ සේවකයින්, දවසේ තත්ත්වය සහ සටහන සටහන් කරන්න.</p>
+        <header class="bg-gradient-to-r from-emerald-950 via-emerald-900 to-teal-900 text-white shadow-lg sticky top-0 z-30">
+            <div class="max-w-6xl mx-auto px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-3">
+                    <div class="bg-amber-400/20 border border-amber-300/30 p-2.5 rounded-2xl text-amber-300 shadow-inner">
+                        <i data-lucide="gem" class="w-7 h-7"></i>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-white">පතල් වියදම් පොත</h1>
+                            <span id="role-badge" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-white/15 text-amber-300 border border-white/20">LOADING</span>
+                        </div>
+                        <p class="text-xs sm:text-sm text-emerald-200 font-medium">දෛනික පතල් වියදම්, මුර, සේවක පැමිණීම සහ සටහන්</p>
+                    </div>
                 </div>
 
                 <div class="no-print flex flex-wrap items-center gap-2">
-                    <button type="button" onclick="openWorkersModal()" class="text-xs font-bold text-emerald-900 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-3 py-2 rounded-xl flex items-center gap-1.5 transition">
-                        <i data-lucide="users" class="w-4 h-4"></i>
-                        <span>සේවකයින් කළමනාකරණය</span>
+                    <button type="button" onclick="exportBackupJSON()" class="flex items-center gap-1.5 bg-teal-800 hover:bg-teal-700 text-white text-xs sm:text-sm font-semibold px-3 py-2.5 rounded-xl border border-teal-500/40 transition" title="JSON Backup බාගන්න">
+                        <i data-lucide="hard-drive-download" class="w-4 h-4 text-amber-300"></i>
+                        <span>Backup</span>
+                    </button>
+                    <button type="button" onclick="document.getElementById('restore-file-input').click()" class="admin-only flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-white text-xs sm:text-sm font-semibold px-3 py-2.5 rounded-xl border border-slate-500/40 transition" title="JSON Backup Restore කරන්න">
+                        <i data-lucide="upload" class="w-4 h-4 text-emerald-300"></i>
+                        <span>Restore</span>
+                    </button>
+                    <input type="file" id="restore-file-input" accept="application/json,.json" class="hidden" onchange="handleRestoreJSON(event)">
+
+                    <button type="button" onclick="window.print()" class="flex items-center gap-1.5 bg-white/15 hover:bg-white/25 text-white text-xs sm:text-sm font-semibold px-3 py-2.5 rounded-xl border border-white/20 transition" title="Print / PDF Report">
+                        <i data-lucide="printer" class="w-4 h-4 text-amber-300"></i>
+                        <span class="hidden sm:inline">Print / PDF</span>
                     </button>
 
-                    <div class="flex items-center gap-1 bg-stone-50 p-1 rounded-xl border border-stone-200">
-                        <button type="button" onclick="changeCalendarMonth(-1)" class="p-2 hover:bg-white rounded-lg text-slate-700 transition" title="පෙර මාසය">
-                            <i data-lucide="chevron-left" class="w-4 h-4"></i>
-                        </button>
-                        <span id="calendar-month-title" class="text-sm font-bold text-emerald-950 min-w-[135px] text-center"></span>
-                        <button type="button" onclick="changeCalendarMonth(1)" class="p-2 hover:bg-white rounded-lg text-slate-700 transition" title="ඊළඟ මාසය">
-                            <i data-lucide="chevron-right" class="w-4 h-4"></i>
-                        </button>
-                        <button type="button" onclick="goToCurrentMonth()" class="text-xs font-semibold bg-emerald-100 hover:bg-emerald-200 text-emerald-900 px-2.5 py-1.5 rounded-lg transition ml-1">
-                            මේ මාසය
-                        </button>
+                    <button type="button" onclick="copyWhatsAppSummary()" class="flex items-center gap-1.5 bg-emerald-700 hover:bg-emerald-600 text-white text-xs sm:text-sm font-semibold px-3 py-2.5 rounded-xl border border-emerald-500/40 transition">
+                        <i data-lucide="share-2" class="w-4 h-4 text-amber-300"></i>
+                        <span class="hidden sm:inline">WhatsApp</span>
+                    </button>
+                    <button type="button" onclick="exportToCSV()" class="flex items-center gap-1.5 bg-amber-500 hover:bg-amber-400 text-emerald-950 text-xs sm:text-sm font-bold px-3.5 py-2.5 rounded-xl transition">
+                        <i data-lucide="download" class="w-4 h-4"></i>
+                        <span>CSV</span>
+                    </button>
+                    <button type="button" onclick="handleLogout()" class="flex items-center gap-1.5 bg-rose-700 hover:bg-rose-600 text-white text-xs sm:text-sm font-semibold px-3 py-2.5 rounded-xl transition">
+                        <i data-lucide="log-out" class="w-4 h-4"></i>
+                        <span>Logout</span>
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <main class="flex-grow max-w-6xl w-full mx-auto px-4 py-6 space-y-6">
+            <div id="toast-container" class="no-print fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+            <!-- 1. Summary Cards (Top) -->
+            <section aria-label="වියදම් සාරාංශය" class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div class="bg-gradient-to-br from-emerald-900 to-emerald-800 text-white rounded-2xl p-5 shadow-md border border-emerald-700/50 relative overflow-hidden">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-emerald-200 text-sm font-semibold">මුළු වියදම (මෙම මුරය)</span>
+                        <span class="bg-emerald-950/50 text-amber-300 text-xs px-2.5 py-1 rounded-lg font-medium border border-emerald-600/40">සම්පූර්ණ එකතුව</span>
+                    </div>
+                    <div id="total-expense-display" class="text-3xl sm:text-4xl font-extrabold tracking-tight text-white mt-1">රු. 0.00</div>
+                    <p id="total-count-display" class="text-xs text-emerald-200 mt-2 flex items-center gap-1">
+                        <i data-lucide="receipt" class="w-3.5 h-3.5"></i> වියදම් වාර්තා 0 කි
+                    </p>
+                </div>
+
+                <div class="bg-white rounded-2xl p-5 shadow-sm border border-stone-200/80 flex flex-col justify-between">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-slate-500 text-sm font-semibold">අද දවසේ වියදම</span>
+                        <div class="p-2 bg-amber-50 text-amber-600 rounded-xl"><i data-lucide="calendar-check" class="w-5 h-5"></i></div>
+                    </div>
+                    <div>
+                        <div id="today-expense-display" class="text-2xl sm:text-3xl font-bold text-slate-800">රු. 0.00</div>
+                        <p id="today-date-label" class="text-xs text-slate-400 mt-1.5 font-medium"></p>
                     </div>
                 </div>
-            </div>
 
-            <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-4">
-                <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-3 flex items-center justify-between">
-                    <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-emerald-600"></span><span class="text-xs sm:text-sm font-semibold text-emerald-900">වැඩ කළ දින</span></div>
-                    <span id="cal-worked-count" class="text-lg sm:text-xl font-extrabold text-emerald-800">0</span>
-                </div>
-                <div class="bg-rose-50 border border-rose-200 rounded-xl p-3 flex items-center justify-between">
-                    <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-rose-500"></span><span class="text-xs sm:text-sm font-semibold text-rose-900">වැඩ නොකළ දින</span></div>
-                    <span id="cal-off-count" class="text-lg sm:text-xl font-extrabold text-rose-700">0</span>
-                </div>
-                <div class="col-span-2 sm:col-span-1 bg-stone-50 border border-stone-200 rounded-xl p-3 flex items-center justify-between">
-                    <span class="text-xs sm:text-sm font-semibold text-slate-600">සටහන් නොකළ දින</span>
-                    <span id="cal-unmarked-count" class="text-lg sm:text-xl font-extrabold text-slate-700">0</span>
-                </div>
-            </div>
-
-            <div class="grid grid-cols-7 gap-1.5 sm:gap-2 text-center text-xs font-bold text-slate-500 mb-2">
-                <div class="py-1 text-rose-500">ඉරිදා</div>
-                <div class="py-1">සඳුදා</div>
-                <div class="py-1">අඟහ</div>
-                <div class="py-1">බදාදා</div>
-                <div class="py-1">බ්‍රහස්</div>
-                <div class="py-1">සිකුරා</div>
-                <div class="py-1 text-amber-600">සෙනසු</div>
-            </div>
-
-            <div id="calendar-grid" class="grid grid-cols-7 gap-1.5 sm:gap-2"></div>
-
-            <!-- Monthly Worker Attendance Summary -->
-            <div class="mt-6 pt-5 border-t border-stone-200">
-                <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-                    <h3 class="text-base font-bold text-slate-800 flex items-center gap-2">
-                        <i data-lucide="user-check" class="w-5 h-5 text-emerald-700"></i>
-                        මාසික සේවක වැඩ දින සාරාංශය (Note)
-                    </h3>
-                    <span id="worker-summary-month-label" class="text-xs font-semibold text-slate-500"></span>
-                </div>
-                <div id="worker-summary-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
-            </div>
-
-            <!-- Saved Daily Notes for Selected Month -->
-            <div class="mt-5 pt-4 border-t border-stone-100">
-                <h3 class="text-sm font-bold text-slate-700 mb-2.5 flex items-center gap-2">
-                    <i data-lucide="sticky-note" class="w-4 h-4 text-amber-600"></i>
-                    මෙම මාසයේ දින සටහන්
-                </h3>
-                <div id="month-day-notes-list" class="grid grid-cols-1 md:grid-cols-2 gap-2.5"></div>
-            </div>
-        </section>
-
-        <!-- 3. General Scratchpad Notes (පොදු සටහන් පොත) -->
-        <section aria-label="පොදු සටහන් පොත" class="bg-white rounded-2xl shadow-sm border border-stone-200 p-5 sm:p-6">
-            <div class="flex items-center justify-between mb-4 pb-3 border-b border-stone-100">
-                <h2 class="text-lg font-bold text-slate-800 flex items-center gap-2">
-                    <span class="bg-amber-100 text-amber-800 p-1.5 rounded-lg"><i data-lucide="notebook-pen" class="w-5 h-5"></i></span>
-                    පොදු සටහන් පොත (Notes)
-                </h2>
-                <span class="text-xs text-slate-400 font-medium">Auto-saved</span>
-            </div>
-
-            <form onsubmit="saveGeneralNote(event)" class="no-print grid grid-cols-1 md:grid-cols-12 gap-3 mb-4">
-                <input type="hidden" id="edit-note-id" value="">
-                <input type="text" id="note-title-input" placeholder="මාතෘකාව (උදා: මුරයේ විශේෂ කරුණු / අත්තිකාරම්)"
-                    class="md:col-span-4 rounded-xl border border-stone-300 bg-stone-50/60 px-3.5 py-2.5 text-sm font-semibold focus:border-emerald-600 focus:bg-white focus:outline-none">
-                <input type="text" id="note-body-input" required placeholder="සටහන ලියන්න..."
-                    class="md:col-span-6 rounded-xl border border-stone-300 bg-stone-50/60 px-3.5 py-2.5 text-sm focus:border-emerald-600 focus:bg-white focus:outline-none">
-                <div class="md:col-span-2 flex gap-2">
-                    <button type="submit" id="note-submit-btn" class="flex-1 bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-bold px-4 py-2.5 rounded-xl transition">
-                        Save
-                    </button>
-                    <button type="button" id="note-cancel-btn" onclick="cancelEditNote()" class="hidden bg-stone-200 hover:bg-stone-300 text-slate-700 text-xs font-bold px-3 py-2.5 rounded-xl transition">
-                        ✕
-                    </button>
-                </div>
-            </form>
-
-            <div id="general-notes-list" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3"></div>
-        </section>
-
-        <!-- 4. Expense Workspace Grid -->
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            <div class="lg:col-span-5 space-y-6">
-                <div class="no-print bg-white rounded-2xl shadow-sm border border-stone-200 p-5 sm:p-6">
-                    <div class="flex items-center justify-between mb-4 pb-3 border-b border-stone-100">
-                        <h2 id="form-title" class="text-lg font-bold text-slate-800 flex items-center gap-2">
-                            <span class="bg-emerald-100 text-emerald-800 p-1.5 rounded-lg"><i data-lucide="plus-circle" class="w-5 h-5"></i></span>
-                            නව වියදමක් ඇතුළත් කරන්න
-                        </h2>
-                        <button type="button" id="cancel-edit-btn" onclick="cancelEdit()" class="hidden text-xs font-semibold text-rose-600 bg-rose-50 hover:bg-rose-100 px-2.5 py-1.5 rounded-lg transition">
-                            අවලංගු කරන්න
-                        </button>
+                <div class="bg-white rounded-2xl p-5 shadow-sm border border-stone-200/80 flex flex-col justify-between">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-slate-500 text-sm font-semibold">මෙම මාසයේ වියදම</span>
+                        <div class="p-2 bg-teal-50 text-teal-600 rounded-xl"><i data-lucide="calendar-range" class="w-5 h-5"></i></div>
                     </div>
-
-                    <form id="expense-form" onsubmit="handleFormSubmit(event)" class="space-y-4">
-                        <input type="hidden" id="edit-id" value="">
-                        <div>
-                            <label for="expense-date" class="block text-sm font-semibold text-slate-700 mb-1.5">දිනය (Date)</label>
-                            <input type="date" id="expense-date" required class="w-full rounded-xl border border-stone-300 bg-stone-50/60 px-3.5 py-3 text-slate-800 font-medium focus:border-emerald-600 focus:bg-white focus:outline-none">
-                        </div>
-                        <div>
-                            <label for="expense-category" class="block text-sm font-semibold text-slate-700 mb-1.5">වියදම් වර්ගය</label>
-                            <select id="expense-category" required class="w-full rounded-xl border border-stone-300 bg-stone-50/60 px-3.5 py-3 text-slate-800 font-medium focus:border-emerald-600 focus:bg-white focus:outline-none">
-                                <option value="labor">👷 කම්කරු වැටුප් / කුලී</option>
-                                <option value="food">🍛 කෑම බීම / තේ වතුර</option>
-                                <option value="fuel">⛽ ඉන්ධන (ඩීසල් / පෙට්‍රල්)</option>
-                                <option value="timber">🪵 ලී දඬු / පුවක් / මුක්කු</option>
-                                <option value="machinery">⚙️ යන්ත්‍රෝපකරණ / වතුර මෝටර් සහ අලුත්වැඩියා</option>
-                                <option value="licenses">📄 බලපත්‍ර සහ වෙනත් ගාස්තු</option>
-                                <option value="transport">🚛 ප්‍රවාහන වියදම්</option>
-                                <option value="other">📦 වෙනත් වියදම්</option>
-                            </select>
-                        </div>
-                        <div>
-                            <label for="expense-amount" class="block text-sm font-semibold text-slate-700 mb-1.5">මුදල (රුපියල්)</label>
-                            <div class="relative">
-                                <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500 font-bold text-base">රු.</span>
-                                <input type="number" id="expense-amount" step="0.01" min="1" placeholder="උදා: 2500" required class="w-full rounded-xl border border-stone-300 bg-stone-50/60 pl-11 pr-4 py-3 text-lg font-bold text-slate-900 focus:border-emerald-600 focus:bg-white focus:outline-none">
-                            </div>
-                            <div class="flex flex-wrap gap-1.5 mt-2">
-                                <button type="button" onclick="addQuickAmount(500)" class="text-xs font-semibold bg-stone-100 hover:bg-emerald-50 text-slate-600 px-2.5 py-1.5 rounded-lg border border-stone-200">+500</button>
-                                <button type="button" onclick="addQuickAmount(1000)" class="text-xs font-semibold bg-stone-100 hover:bg-emerald-50 text-slate-600 px-2.5 py-1.5 rounded-lg border border-stone-200">+1,000</button>
-                                <button type="button" onclick="addQuickAmount(2500)" class="text-xs font-semibold bg-stone-100 hover:bg-emerald-50 text-slate-600 px-2.5 py-1.5 rounded-lg border border-stone-200">+2,500</button>
-                                <button type="button" onclick="addQuickAmount(5000)" class="text-xs font-semibold bg-stone-100 hover:bg-emerald-50 text-slate-600 px-2.5 py-1.5 rounded-lg border border-stone-200">+5,000</button>
-                            </div>
-                        </div>
-                        <div>
-                            <label for="expense-note" class="block text-sm font-semibold text-slate-700 mb-1.5">විස්තරය</label>
-                            <input type="text" id="expense-note" placeholder="උදා: කම්කරුවන් 4 දෙනෙකුගේ දවස් කුලී" class="w-full rounded-xl border border-stone-300 bg-stone-50/60 px-3.5 py-3 text-sm text-slate-800 focus:border-emerald-600 focus:bg-white focus:outline-none">
-                        </div>
-                        <button type="submit" id="submit-btn" class="w-full bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-base py-3.5 px-5 rounded-xl shadow-md flex items-center justify-center gap-2 transition cursor-pointer">
-                            <i data-lucide="check-circle-2" class="w-5 h-5"></i>
-                            <span id="submit-btn-text">වියදම එකතු කරන්න</span>
-                        </button>
-                    </form>
+                    <div>
+                        <div id="month-expense-display" class="text-2xl sm:text-3xl font-bold text-slate-800">රු. 0.00</div>
+                        <p id="month-name-label" class="text-xs text-slate-400 mt-1.5 font-medium"></p>
+                    </div>
                 </div>
+            </section>
 
-                <div class="bg-white rounded-2xl shadow-sm border border-stone-200 p-5 sm:p-6">
-                    <h3 class="text-base font-bold text-slate-800 flex items-center gap-2 mb-4 pb-2 border-b border-stone-100">
-                        <i data-lucide="pie-chart" class="w-5 h-5 text-emerald-700"></i>
-                        වියදම් වර්ග අනුව විශ්ලේෂණය
-                    </h3>
-                    <div id="category-breakdown-list" class="space-y-3.5"></div>
-                </div>
-            </div>
-
-            <div class="lg:col-span-7 space-y-6">
-                <div class="bg-white rounded-2xl shadow-sm border border-stone-200 p-5 sm:p-6">
-                    <div class="flex flex-wrap items-center justify-between gap-3 mb-5 pb-3 border-b border-stone-100">
+            <!-- 2. Monthly Work Attendance Calendar (Top) -->
+            <section aria-label="මාසික වැඩ දින දර්ශනය" class="bg-white rounded-2xl shadow-sm border border-stone-200 p-5 sm:p-6">
+                <div class="flex flex-wrap items-center justify-between gap-4 mb-5 pb-3 border-b border-stone-100">
+                    <div>
                         <h2 class="text-lg font-bold text-slate-800 flex items-center gap-2">
-                            <span class="bg-amber-100 text-amber-800 p-1.5 rounded-lg"><i data-lucide="list-ordered" class="w-5 h-5"></i></span>
-                            වියදම් ලැයිස්තුව
+                            <span class="bg-teal-100 text-teal-800 p-1.5 rounded-lg"><i data-lucide="calendar-days" class="w-5 h-5"></i></span>
+                            මාසික වැඩ කළ / නොකළ දින දර්ශනය
                         </h2>
-                        <button type="button" onclick="openCycleModal()" class="no-print text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 px-3 py-2 rounded-xl flex items-center gap-1.5 transition">
-                            <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
-                            <span>නව මුරයක් ආරම්භ කරන්න</span>
+                        <p class="text-xs text-slate-500 mt-1">දිනයක් මත ක්ලික් කර එදා වැඩ කළ සේවකයින්, දවසේ තත්ත්වය සහ සටහන බලන්න/සටහන් කරන්න.</p>
+                    </div>
+
+                    <div class="no-print flex flex-wrap items-center gap-2">
+                        <button type="button" onclick="openWorkersModal()" class="admin-only text-xs font-bold text-emerald-900 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-3 py-2 rounded-xl flex items-center gap-1.5 transition">
+                            <i data-lucide="users" class="w-4 h-4"></i>
+                            <span>සේවකයින් කළමනාකරණය</span>
+                        </button>
+
+                        <div class="flex items-center gap-1 bg-stone-50 p-1 rounded-xl border border-stone-200">
+                            <button type="button" onclick="changeCalendarMonth(-1)" class="p-2 hover:bg-white rounded-lg text-slate-700 transition" title="පෙර මාසය">
+                                <i data-lucide="chevron-left" class="w-4 h-4"></i>
+                            </button>
+                            <span id="calendar-month-title" class="text-sm font-bold text-emerald-950 min-w-[135px] text-center"></span>
+                            <button type="button" onclick="changeCalendarMonth(1)" class="p-2 hover:bg-white rounded-lg text-slate-700 transition" title="ඊළඟ මාසය">
+                                <i data-lucide="chevron-right" class="w-4 h-4"></i>
+                            </button>
+                            <button type="button" onclick="goToCurrentMonth()" class="text-xs font-semibold bg-emerald-100 hover:bg-emerald-200 text-emerald-900 px-2.5 py-1.5 rounded-lg transition ml-1">
+                                මේ මාසය
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-4">
+                    <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-3 flex items-center justify-between">
+                        <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-emerald-600"></span><span class="text-xs sm:text-sm font-semibold text-emerald-900">වැඩ කළ දින</span></div>
+                        <span id="cal-worked-count" class="text-lg sm:text-xl font-extrabold text-emerald-800">0</span>
+                    </div>
+                    <div class="bg-rose-50 border border-rose-200 rounded-xl p-3 flex items-center justify-between">
+                        <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-rose-500"></span><span class="text-xs sm:text-sm font-semibold text-rose-900">වැඩ නොකළ දින</span></div>
+                        <span id="cal-off-count" class="text-lg sm:text-xl font-extrabold text-rose-700">0</span>
+                    </div>
+                    <div class="col-span-2 sm:col-span-1 bg-stone-50 border border-stone-200 rounded-xl p-3 flex items-center justify-between">
+                        <span class="text-xs sm:text-sm font-semibold text-slate-600">සටහන් නොකළ දින</span>
+                        <span id="cal-unmarked-count" class="text-lg sm:text-xl font-extrabold text-slate-700">0</span>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-7 gap-1.5 sm:gap-2 text-center text-xs font-bold text-slate-500 mb-2">
+                    <div class="py-1 text-rose-500">ඉරිදා</div>
+                    <div class="py-1">සඳුදා</div>
+                    <div class="py-1">අඟහ</div>
+                    <div class="py-1">බදාදා</div>
+                    <div class="py-1">බ්‍රහස්</div>
+                    <div class="py-1">සිකුරා</div>
+                    <div class="py-1 text-amber-600">සෙනසු</div>
+                </div>
+
+                <div id="calendar-grid" class="grid grid-cols-7 gap-1.5 sm:gap-2"></div>
+
+                <!-- Monthly Worker Attendance Summary -->
+                <div class="mt-6 pt-5 border-t border-stone-200">
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                        <h3 class="text-base font-bold text-slate-800 flex items-center gap-2">
+                            <i data-lucide="user-check" class="w-5 h-5 text-emerald-700"></i>
+                            මාසික සේවක වැඩ දින සාරාංශය (Note)
+                        </h3>
+                        <span id="worker-summary-month-label" class="text-xs font-semibold text-slate-500"></span>
+                    </div>
+                    <div id="worker-summary-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+                </div>
+
+                <!-- Saved Daily Notes for Selected Month -->
+                <div class="mt-5 pt-4 border-t border-stone-100">
+                    <h3 class="text-sm font-bold text-slate-700 mb-2.5 flex items-center gap-2">
+                        <i data-lucide="sticky-note" class="w-4 h-4 text-amber-600"></i>
+                        මෙම මාසයේ දින සටහන්
+                    </h3>
+                    <div id="month-day-notes-list" class="grid grid-cols-1 md:grid-cols-2 gap-2.5"></div>
+                </div>
+            </section>
+
+            <!-- 3. General Scratchpad Notes (පොදු සටහන් පොත) -->
+            <section aria-label="පොදු සටහන් පොත" class="bg-white rounded-2xl shadow-sm border border-stone-200 p-5 sm:p-6">
+                <div class="flex items-center justify-between mb-4 pb-3 border-b border-stone-100">
+                    <h2 class="text-lg font-bold text-slate-800 flex items-center gap-2">
+                        <span class="bg-amber-100 text-amber-800 p-1.5 rounded-lg"><i data-lucide="notebook-pen" class="w-5 h-5"></i></span>
+                        පොදු සටහන් පොත (Notes)
+                    </h2>
+                    <span class="text-xs text-slate-400 font-medium">Cloud Synced</span>
+                </div>
+
+                <form onsubmit="saveGeneralNote(event)" class="admin-only no-print grid grid-cols-1 md:grid-cols-12 gap-3 mb-4">
+                    <input type="hidden" id="edit-note-id" value="">
+                    <input type="text" id="note-title-input" placeholder="මාතෘකාව (උදා: මුරයේ විශේෂ කරුණු / අත්තිකාරම්)"
+                        class="md:col-span-4 rounded-xl border border-stone-300 bg-stone-50/60 px-3.5 py-2.5 text-sm font-semibold focus:border-emerald-600 focus:bg-white focus:outline-none">
+                    <input type="text" id="note-body-input" required placeholder="සටහන ලියන්න..."
+                        class="md:col-span-6 rounded-xl border border-stone-300 bg-stone-50/60 px-3.5 py-2.5 text-sm focus:border-emerald-600 focus:bg-white focus:outline-none">
+                    <div class="md:col-span-2 flex gap-2">
+                        <button type="submit" id="note-submit-btn" class="flex-1 bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-bold px-4 py-2.5 rounded-xl transition">
+                            Save
+                        </button>
+                        <button type="button" id="note-cancel-btn" onclick="cancelEditNote()" class="hidden bg-stone-200 hover:bg-stone-300 text-slate-700 text-xs font-bold px-3 py-2.5 rounded-xl transition">
+                            ✕
                         </button>
                     </div>
+                </form>
 
-                    <div class="no-print bg-stone-50 p-3.5 rounded-xl border border-stone-200/80 mb-4 space-y-3">
-                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                            <div class="relative">
-                                <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
-                                <input type="text" id="filter-search" oninput="renderExpenses()" placeholder="විස්තරය සොයන්න..." class="w-full rounded-lg border border-stone-300 bg-white pl-9 pr-3 py-2 text-sm">
-                            </div>
-                            <select id="filter-category" onchange="renderExpenses()" class="w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm">
-                                <option value="all">සියලුම වර්ග (All)</option>
-                                <option value="labor">👷 කම්කරු වැටුප් / කුලී</option>
-                                <option value="food">🍛 කෑම බීම / තේ වතුර</option>
-                                <option value="fuel">⛽ ඉන්ධන</option>
-                                <option value="timber">🪵 ලී දඬු / පුවක් / මුක්කු</option>
-                                <option value="machinery">⚙️ යන්ත්‍රෝපකරණ / අලුත්වැඩියා</option>
-                                <option value="licenses">📄 බලපත්‍ර සහ ගාස්තු</option>
-                                <option value="transport">🚛 ප්‍රවාහන වියදම්</option>
-                                <option value="other">📦 වෙනත් වියදම්</option>
-                            </select>
-                            <div class="flex gap-1.5">
-                                <input type="date" id="filter-date" onchange="renderExpenses()" class="w-full rounded-lg border border-stone-300 bg-white px-2.5 py-2 text-sm">
-                                <button type="button" onclick="clearFilters()" class="px-2.5 py-2 bg-stone-200 hover:bg-stone-300 text-slate-700 rounded-lg text-xs font-semibold shrink-0">සියල්ල</button>
-                            </div>
+                <div id="general-notes-list" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+            </section>
+
+            <!-- 4. Expense Workspace Grid -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                <div class="lg:col-span-5 space-y-6">
+                    <div class="admin-only no-print bg-white rounded-2xl shadow-sm border border-stone-200 p-5 sm:p-6">
+                        <div class="flex items-center justify-between mb-4 pb-3 border-b border-stone-100">
+                            <h2 id="form-title" class="text-lg font-bold text-slate-800 flex items-center gap-2">
+                                <span class="bg-emerald-100 text-emerald-800 p-1.5 rounded-lg"><i data-lucide="plus-circle" class="w-5 h-5"></i></span>
+                                නව වියදමක් ඇතුළත් කරන්න
+                            </h2>
+                            <button type="button" id="cancel-edit-btn" onclick="cancelEdit()" class="hidden text-xs font-semibold text-rose-600 bg-rose-50 hover:bg-rose-100 px-2.5 py-1.5 rounded-lg transition">
+                                අවලංගු කරන්න
+                            </button>
                         </div>
-                        <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-stone-200 text-sm">
-                            <span class="text-slate-600 font-medium">පෙන්වන වාර්තා ගණන: <strong id="filtered-count" class="text-slate-900">0</strong></span>
-                            <div class="bg-emerald-100/80 text-emerald-950 px-3 py-1 rounded-lg font-bold border border-emerald-200">
-                                පෙරූ වියදම් එකතුව: <span id="filtered-subtotal">රු. 0.00</span>
+
+                        <form id="expense-form" onsubmit="handleFormSubmit(event)" class="space-y-4">
+                            <input type="hidden" id="edit-id" value="">
+                            <div>
+                                <label for="expense-date" class="block text-sm font-semibold text-slate-700 mb-1.5">දිනය (Date)</label>
+                                <input type="date" id="expense-date" required class="w-full rounded-xl border border-stone-300 bg-stone-50/60 px-3.5 py-3 text-slate-800 font-medium focus:border-emerald-600 focus:bg-white focus:outline-none">
                             </div>
-                        </div>
+                            <div>
+                                <label for="expense-category" class="block text-sm font-semibold text-slate-700 mb-1.5">වියදම් වර්ගය</label>
+                                <select id="expense-category" required class="w-full rounded-xl border border-stone-300 bg-stone-50/60 px-3.5 py-3 text-slate-800 font-medium focus:border-emerald-600 focus:bg-white focus:outline-none">
+                                    <option value="labor">👷 කම්කරු වැටුප් / කුලී</option>
+                                    <option value="food">🍛 කෑම බීම / තේ වතුර</option>
+                                    <option value="fuel">⛽ ඉන්ධන (ඩීසල් / පෙට්‍රල්)</option>
+                                    <option value="timber">🪵 ලී දඬු / පුවක් / මුක්කු</option>
+                                    <option value="machinery">⚙️ යන්ත්‍රෝපකරණ / වතුර මෝටර් සහ අලුත්වැඩියා</option>
+                                    <option value="licenses">📄 බලපත්‍ර සහ වෙනත් ගාස්තු</option>
+                                    <option value="transport">🚛 ප්‍රවාහන වියදම්</option>
+                                    <option value="other">📦 වෙනත් වියදම්</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label for="expense-amount" class="block text-sm font-semibold text-slate-700 mb-1.5">මුදල (රුපියල්)</label>
+                                <div class="relative">
+                                    <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500 font-bold text-base">රු.</span>
+                                    <input type="number" id="expense-amount" step="0.01" min="1" placeholder="උදා: 2500" required class="w-full rounded-xl border border-stone-300 bg-stone-50/60 pl-11 pr-4 py-3 text-lg font-bold text-slate-900 focus:border-emerald-600 focus:bg-white focus:outline-none">
+                                </div>
+                                <div class="flex flex-wrap gap-1.5 mt-2">
+                                    <button type="button" onclick="addQuickAmount(500)" class="text-xs font-semibold bg-stone-100 hover:bg-emerald-50 text-slate-600 px-2.5 py-1.5 rounded-lg border border-stone-200">+500</button>
+                                    <button type="button" onclick="addQuickAmount(1000)" class="text-xs font-semibold bg-stone-100 hover:bg-emerald-50 text-slate-600 px-2.5 py-1.5 rounded-lg border border-stone-200">+1,000</button>
+                                    <button type="button" onclick="addQuickAmount(2500)" class="text-xs font-semibold bg-stone-100 hover:bg-emerald-50 text-slate-600 px-2.5 py-1.5 rounded-lg border border-stone-200">+2,500</button>
+                                    <button type="button" onclick="addQuickAmount(5000)" class="text-xs font-semibold bg-stone-100 hover:bg-emerald-50 text-slate-600 px-2.5 py-1.5 rounded-lg border border-stone-200">+5,000</button>
+                                </div>
+                            </div>
+                            <div>
+                                <label for="expense-note" class="block text-sm font-semibold text-slate-700 mb-1.5">විස්තරය</label>
+                                <input type="text" id="expense-note" placeholder="උදා: කම්කරුවන් 4 දෙනෙකුගේ දවස් කුලී" class="w-full rounded-xl border border-stone-300 bg-stone-50/60 px-3.5 py-3 text-sm text-slate-800 focus:border-emerald-600 focus:bg-white focus:outline-none">
+                            </div>
+                            <button type="submit" id="submit-btn" class="w-full bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-base py-3.5 px-5 rounded-xl shadow-md flex items-center justify-center gap-2 transition cursor-pointer">
+                                <i data-lucide="check-circle-2" class="w-5 h-5"></i>
+                                <span id="submit-btn-text">වියදම එකතු කරන්න</span>
+                            </button>
+                        </form>
                     </div>
 
-                    <div id="expense-list-container" class="space-y-3 max-h-[650px] overflow-y-auto pr-1"></div>
+                    <div class="bg-white rounded-2xl shadow-sm border border-stone-200 p-5 sm:p-6">
+                        <h3 class="text-base font-bold text-slate-800 flex items-center gap-2 mb-4 pb-2 border-b border-stone-100">
+                            <i data-lucide="pie-chart" class="w-5 h-5 text-emerald-700"></i>
+                            වියදම් වර්ග අනුව විශ්ලේෂණය
+                        </h3>
+                        <div id="category-breakdown-list" class="space-y-3.5"></div>
+                    </div>
+                </div>
+
+                <div class="lg:col-span-7 space-y-6">
+                    <div class="bg-white rounded-2xl shadow-sm border border-stone-200 p-5 sm:p-6">
+                        <div class="flex flex-wrap items-center justify-between gap-3 mb-5 pb-3 border-b border-stone-100">
+                            <h2 class="text-lg font-bold text-slate-800 flex items-center gap-2">
+                                <span class="bg-amber-100 text-amber-800 p-1.5 rounded-lg"><i data-lucide="list-ordered" class="w-5 h-5"></i></span>
+                                වියදම් ලැයිස්තුව
+                            </h2>
+                            <button type="button" onclick="openCycleModal()" class="admin-only no-print text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 px-3 py-2 rounded-xl flex items-center gap-1.5 transition">
+                                <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+                                <span>නව මුරයක් ආරම්භ කරන්න</span>
+                            </button>
+                        </div>
+
+                        <div class="no-print bg-stone-50 p-3.5 rounded-xl border border-stone-200/80 mb-4 space-y-3">
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                                <div class="relative">
+                                    <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+                                    <input type="text" id="filter-search" oninput="renderExpenses()" placeholder="විස්තරය සොයන්න..." class="w-full rounded-lg border border-stone-300 bg-white pl-9 pr-3 py-2 text-sm">
+                                </div>
+                                <select id="filter-category" onchange="renderExpenses()" class="w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm">
+                                    <option value="all">සියලුම වර්ග (All)</option>
+                                    <option value="labor">👷 කම්කරු වැටුප් / කුලී</option>
+                                    <option value="food">🍛 කෑම බීම / තේ වතුර</option>
+                                    <option value="fuel">⛽ ඉන්ධන</option>
+                                    <option value="timber">🪵 ලී දඬු / පුවක් / මුක්කු</option>
+                                    <option value="machinery">⚙️ යන්ත්‍රෝපකරණ / අලුත්වැඩියා</option>
+                                    <option value="licenses">📄 බලපත්‍ර සහ ගාස්තු</option>
+                                    <option value="transport">🚛 ප්‍රවාහන වියදම්</option>
+                                    <option value="other">📦 වෙනත් වියදම්</option>
+                                </select>
+                                <div class="flex gap-1.5">
+                                    <input type="date" id="filter-date" onchange="renderExpenses()" class="w-full rounded-lg border border-stone-300 bg-white px-2.5 py-2 text-sm">
+                                    <button type="button" onclick="clearFilters()" class="px-2.5 py-2 bg-stone-200 hover:bg-stone-300 text-slate-700 rounded-lg text-xs font-semibold shrink-0">සියල්ල</button>
+                                </div>
+                            </div>
+                            <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-stone-200 text-sm">
+                                <span class="text-slate-600 font-medium">පෙන්වන වාර්තා ගණන: <strong id="filtered-count" class="text-slate-900">0</strong></span>
+                                <div class="bg-emerald-100/80 text-emerald-950 px-3 py-1 rounded-lg font-bold border border-emerald-200">
+                                    පෙරූ වියදම් එකතුව: <span id="filtered-subtotal">රු. 0.00</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div id="expense-list-container" class="space-y-3 max-h-[650px] overflow-y-auto pr-1"></div>
+                    </div>
                 </div>
             </div>
-        </div>
-    </main>
+        </main>
 
-    <footer class="no-print bg-white border-t border-stone-200 py-4 mt-8">
-        <div class="max-w-6xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
-            <p>💎 <strong>පතල් වියදම් පොත</strong> — Offline/LocalStorage + JSON Backup + Print/PDF</p>
-            <button type="button" onclick="loadSampleData()" class="text-emerald-700 hover:underline font-semibold">උදාහරණ දත්ත පුරවන්න</button>
-        </div>
-    </footer>
+        <footer class="no-print bg-white border-t border-stone-200 py-4 mt-8">
+            <div class="max-w-6xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
+                <p>💎 <strong>පතල් වියදම් පොත</strong> — Supabase Cloud + RLS + Realtime Sync</p>
+                <button type="button" onclick="loadSampleData()" class="admin-only text-emerald-700 hover:underline font-semibold">උදාහරණ දත්ත පුරවන්න</button>
+            </div>
+        </footer>
+    </div>
 
     <!-- Day Attendance & Note Modal -->
     <div id="day-modal" class="no-print fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
@@ -378,7 +421,7 @@
                 </button>
             </div>
 
-            <div class="mb-4">
+            <div class="admin-only mb-4">
                 <label class="block text-xs font-bold text-slate-600 mb-2">දවසේ තත්ත්වය</label>
                 <div class="grid grid-cols-3 gap-2">
                     <button type="button" id="status-btn-worked" onclick="setDayStatus('worked')" class="py-2.5 px-3 rounded-xl border text-xs font-bold transition">✓ වැඩ කළා</button>
@@ -390,7 +433,7 @@
             <div class="mb-4">
                 <div class="flex items-center justify-between mb-2">
                     <label class="text-xs font-bold text-slate-600">එදා වැඩ කළ සේවකයින්</label>
-                    <div class="flex gap-2 text-xs">
+                    <div class="admin-only flex gap-2 text-xs">
                         <button type="button" onclick="selectAllDayWorkers(true)" class="text-emerald-700 font-semibold hover:underline">සියල්ල</button>
                         <button type="button" onclick="selectAllDayWorkers(false)" class="text-slate-500 font-semibold hover:underline">ඉවත් කරන්න</button>
                     </div>
@@ -404,8 +447,8 @@
             </div>
 
             <div class="flex items-center justify-end gap-2">
-                <button type="button" onclick="closeDayModal()" class="px-4 py-2.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-slate-700 font-semibold text-sm">අවලංගු කරන්න</button>
-                <button type="button" onclick="saveDayAttendance()" class="px-5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-sm">සුරකින්න</button>
+                <button type="button" onclick="closeDayModal()" class="px-4 py-2.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-slate-700 font-semibold text-sm">වසන්න</button>
+                <button type="button" onclick="saveDayAttendance()" class="admin-only px-5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-sm">සුරකින්න</button>
             </div>
         </div>
     </div>
@@ -452,6 +495,11 @@
     </div>
 
     <script>
+        // --- Supabase Config ---
+        const SUPABASE_URL = 'https://nzxkvjfrsinkahuibbqi.supabase.co';
+        const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_1TRxE2zlHTadqybstYEIxw_KwoSsFPz';
+        const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+
         const CATEGORIES = {
             labor: { label: 'කම්කරු වැටුප් / කුලී', shortLabel: 'කම්කරු වැටුප්', icon: '👷', color: 'bg-emerald-600', badgeBg: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
             food: { label: 'කෑම බීම / තේ වතුර', shortLabel: 'කෑම බීම / තේ', icon: '🍛', color: 'bg-amber-500', badgeBg: 'bg-amber-50 text-amber-800 border-amber-200' },
@@ -471,8 +519,12 @@
         const WORKERS_STORAGE_KEY = 'pathal_workers_v1';
         const NOTES_STORAGE_KEY = 'pathal_general_notes_v1';
 
+        let currentRole = 'viewer'; // 'admin' | 'viewer'
+        let realtimeChannel = null;
+        let isApplyingRemoteState = false;
+
         let expenses = [];
-        let attendance = {}; // { "YYYY-MM-DD": { status: "worked"|"off", workers: [], note: "" } }
+        let attendance = {};
         let workers = [];
         let generalNotes = [];
 
@@ -483,23 +535,186 @@
         let tempDayStatus = '';
         let pendingModalAction = null;
 
-        document.addEventListener('DOMContentLoaded', () => {
+        document.addEventListener('DOMContentLoaded', async () => {
             lucide.createIcons();
-            setupOfflineBanner();
             setDefaultDate();
-            loadAllData();
             updateDateLabels();
+            loadLocalCache();
+            setupAuthListener();
+            document.getElementById('login-form').addEventListener('submit', handleLoginSubmit);
+        });
+
+        function isAdmin() {
+            return currentRole === 'admin';
+        }
+
+        function setSyncBanner(text, tone = 'ok') {
+            const el = document.getElementById('sync-banner');
+            el.textContent = text;
+            el.className = 'no-print text-xs font-semibold text-center py-1.5 px-3 ' + (
+                tone === 'warn' ? 'bg-amber-900 text-amber-100' :
+                tone === 'err' ? 'bg-rose-900 text-rose-100' :
+                'bg-emerald-950 text-emerald-100'
+            );
+        }
+
+        function applyRolePermissions() {
+            const badge = document.getElementById('role-badge');
+            if (isAdmin()) {
+                document.body.classList.remove('viewer-locked');
+                badge.textContent = 'ADMIN';
+                badge.className = 'text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-400 text-emerald-950';
+            } else {
+                document.body.classList.add('viewer-locked');
+                badge.textContent = 'READ-ONLY VIEWER';
+                badge.className = 'text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-sky-200 text-sky-950';
+            }
+        }
+
+        function setupAuthListener() {
+            sb.auth.onAuthStateChange(async (_event, session) => {
+                if (session?.user) {
+                    document.getElementById('auth-gate').classList.add('hidden');
+                    document.getElementById('app-shell').classList.remove('hidden');
+                    await initAuthenticatedSession(session.user);
+                } else {
+                    teardownRealtime();
+                    document.getElementById('app-shell').classList.add('hidden');
+                    document.getElementById('auth-gate').classList.remove('hidden');
+                }
+            });
+        }
+
+        async function handleLoginSubmit(e) {
+            e.preventDefault();
+            const email = document.getElementById('login-email').value.trim();
+            const password = document.getElementById('login-password').value;
+            const errEl = document.getElementById('login-error');
+            const btn = document.getElementById('login-submit-btn');
+
+            errEl.textContent = '';
+            btn.disabled = true;
+            btn.textContent = 'Logging in...';
+
+            const { error } = await sb.auth.signInWithPassword({ email, password });
+            btn.disabled = false;
+            btn.textContent = 'Log In';
+
+            if (error) {
+                errEl.textContent = error.message || 'Login failed.';
+            }
+        }
+
+        async function handleLogout() {
+            await sb.auth.signOut();
+        }
+
+        async function initAuthenticatedSession(user) {
+            try {
+                const { data: roleRow } = await sb
+                    .from('user_roles')
+                    .select('role')
+                    .eq('user_id', user.id)
+                    .single();
+                currentRole = roleRow?.role === 'admin' ? 'admin' : 'viewer';
+            } catch {
+                currentRole = 'viewer';
+            }
+
+            applyRolePermissions();
+            await loadCloudState();
+            subscribeRealtime();
             refreshUI();
             renderCalendar();
             renderGeneralNotes();
-        });
+        }
 
-        function setupOfflineBanner() {
-            const banner = document.getElementById('offline-banner');
-            const update = () => banner.classList.toggle('hidden', navigator.onLine);
-            window.addEventListener('online', update);
-            window.addEventListener('offline', update);
-            update();
+        function getStatePayload() {
+            return {
+                expenses,
+                attendance,
+                workers,
+                generalNotes,
+                updatedAt: new Date().toISOString()
+            };
+        }
+
+        function applyStatePayload(payload) {
+            if (!payload || typeof payload !== 'object') return;
+            isApplyingRemoteState = true;
+            if (Array.isArray(payload.expenses)) expenses = payload.expenses;
+            if (payload.attendance && typeof payload.attendance === 'object') attendance = payload.attendance;
+            if (Array.isArray(payload.workers) && payload.workers.length) workers = payload.workers;
+            if (Array.isArray(payload.generalNotes)) generalNotes = payload.generalNotes;
+            saveLocalCache();
+            isApplyingRemoteState = false;
+        }
+
+        async function loadCloudState() {
+            setSyncBanner('🔄 Cloud දත්ත ලබාගනිමින් පවතී...', 'ok');
+            const { data, error } = await sb
+                .from('mine_state')
+                .select('data')
+                .eq('id', 'main')
+                .single();
+
+            if (error) {
+                setSyncBanner('⚠️ Offline/Cache Mode — Cloud දත්ත ලබාගත නොහැකි විය.', 'warn');
+                return;
+            }
+
+            if (data?.data && Object.keys(data.data).length > 0) {
+                applyStatePayload(data.data);
+                setSyncBanner('✅ Supabase Cloud Sync සක්‍රීයයි (Live)', 'ok');
+            } else if (isAdmin()) {
+                await persistStateToCloud();
+                setSyncBanner('✅ Cloud State ආරම්භ කරන ලදී.', 'ok');
+            }
+        }
+
+        async function persistStateToCloud() {
+            saveLocalCache();
+            if (isApplyingRemoteState || !isAdmin()) return;
+
+            setSyncBanner('☁️ Cloud වෙත සුරකිමින් පවතී...', 'ok');
+            const payload = getStatePayload();
+            const { error } = await sb
+                .from('mine_state')
+                .upsert({ id: 'main', data: payload, updated_at: new Date().toISOString() }, { onConflict: 'id' });
+
+            if (error) {
+                setSyncBanner('❌ Cloud Save Error: ' + error.message, 'err');
+                showToast('Cloud වෙත සුරැකීමට නොහැක: ' + error.message, 'error');
+            } else {
+                setSyncBanner('✅ Supabase Cloud Sync සක්‍රීයයි (Live)', 'ok');
+            }
+        }
+
+        function subscribeRealtime() {
+            teardownRealtime();
+            realtimeChannel = sb
+                .channel('mine-state-realtime')
+                .on(
+                    'postgres_changes',
+                    { event: '*', schema: 'public', table: 'mine_state', filter: 'id=eq.main' },
+                    (payload) => {
+                        const nextData = payload.new?.data;
+                        if (!nextData) return;
+                        applyStatePayload(nextData);
+                        refreshUI();
+                        renderCalendar();
+                        renderGeneralNotes();
+                        setSyncBanner('✅ Live Update ලැබුණි', 'ok');
+                    }
+                )
+                .subscribe();
+        }
+
+        function teardownRealtime() {
+            if (realtimeChannel) {
+                sb.removeChannel(realtimeChannel);
+                realtimeChannel = null;
+            }
         }
 
         function getTodayISO() {
@@ -520,11 +735,10 @@
             document.getElementById('month-name-label').textContent = `${year} ${monthName} මාසය`;
         }
 
-        function loadAllData() {
+        function loadLocalCache() {
             try {
                 const rawExp = localStorage.getItem(STORAGE_KEY);
                 expenses = rawExp ? JSON.parse(rawExp) : getSampleRecords();
-                if (!rawExp) saveExpenses();
             } catch { expenses = []; }
 
             try {
@@ -544,16 +758,18 @@
             } catch { generalNotes = []; }
         }
 
-        function saveExpenses() { localStorage.setItem(STORAGE_KEY, JSON.stringify(expenses)); }
-        function saveAttendance() { localStorage.setItem(ATTENDANCE_STORAGE_KEY, JSON.stringify(attendance)); }
-        function saveWorkers() { localStorage.setItem(WORKERS_STORAGE_KEY, JSON.stringify(workers)); }
-        function saveGeneralNotesStorage() { localStorage.setItem(NOTES_STORAGE_KEY, JSON.stringify(generalNotes)); }
+        function saveLocalCache() {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(expenses));
+            localStorage.setItem(ATTENDANCE_STORAGE_KEY, JSON.stringify(attendance));
+            localStorage.setItem(WORKERS_STORAGE_KEY, JSON.stringify(workers));
+            localStorage.setItem(NOTES_STORAGE_KEY, JSON.stringify(generalNotes));
+        }
 
         // --- Backup & Restore (JSON) ---
         function exportBackupJSON() {
             const payload = {
                 app: 'pathal_viyadam_potha',
-                version: 3,
+                version: 4,
                 exportedAt: new Date().toISOString(),
                 expenses,
                 attendance,
@@ -573,6 +789,7 @@
         }
 
         function handleRestoreJSON(event) {
+            if (!isAdmin()) return showToast('Read-Only Viewer ට Restore කළ නොහැක.', 'error');
             const file = event.target.files[0];
             if (!file) return;
             const reader = new FileReader();
@@ -580,15 +797,16 @@
                 try {
                     const data = JSON.parse(e.target.result);
                     if (!data || typeof data !== 'object') throw new Error('Invalid JSON');
-                    pendingModalAction = () => {
-                        if (Array.isArray(data.expenses)) { expenses = data.expenses; saveExpenses(); }
-                        if (data.attendance && typeof data.attendance === 'object') { attendance = data.attendance; saveAttendance(); }
-                        if (Array.isArray(data.workers) && data.workers.length) { workers = data.workers; saveWorkers(); }
-                        if (Array.isArray(data.generalNotes)) { generalNotes = data.generalNotes; saveGeneralNotesStorage(); }
+                    pendingModalAction = async () => {
+                        if (Array.isArray(data.expenses)) expenses = data.expenses;
+                        if (data.attendance && typeof data.attendance === 'object') attendance = data.attendance;
+                        if (Array.isArray(data.workers) && data.workers.length) workers = data.workers;
+                        if (Array.isArray(data.generalNotes)) generalNotes = data.generalNotes;
+                        await persistStateToCloud();
                         refreshUI();
                         renderCalendar();
                         renderGeneralNotes();
-                        showToast('Backup දත්ත සාර්ථකව Restore කරන ලදී!', 'success');
+                        showToast('Backup දත්ත Cloud වෙත Restore කරන ලදී!', 'success');
                     };
                     document.getElementById('modal-title').textContent = 'Backup Restore කරන්නද?';
                     document.getElementById('modal-message').textContent = 'මෙමගින් දැනට ඇති වියදම්, දින දර්ශනය, සේවකයින් සහ සටහන් Backup ගොනුවේ දත්තවලින් ප්‍රතිස්ථාපනය වේ.';
@@ -699,7 +917,6 @@
             document.getElementById('cal-off-count').textContent = offCount;
             document.getElementById('cal-unmarked-count').textContent = daysInMonth - workedCount - offCount;
 
-            // Worker summary
             const summaryGrid = document.getElementById('worker-summary-grid');
             summaryGrid.innerHTML = workers.map(name => {
                 const cnt = workerCounts[name] || 0;
@@ -718,7 +935,6 @@
                 `;
             }).join('');
 
-            // Month day notes
             const notesEl = document.getElementById('month-day-notes-list');
             if (dayNotes.length === 0) {
                 notesEl.innerHTML = `<p class="text-xs text-slate-400 col-span-2">මෙම මාසයට වෙනම දින සටහන් ඇතුළත් කර නොමැත.</p>`;
@@ -739,17 +955,20 @@
             tempDayStatus = info.status;
 
             document.getElementById('day-modal-title').textContent = `${dateStr} දිනයේ සටහන`;
-            document.getElementById('day-modal-subtitle').textContent = 'වැඩ කළ සේවකයින් තෝරා සුරකින්න';
-            document.getElementById('day-note-input').value = info.note || '';
+            document.getElementById('day-modal-subtitle').textContent = isAdmin() ? 'වැඩ කළ සේවකයින් තෝරා සුරකින්න' : 'Read-Only View';
+            const noteInput = document.getElementById('day-note-input');
+            noteInput.value = info.note || '';
+            noteInput.disabled = !isAdmin();
 
             updateDayStatusButtons();
 
             const box = document.getElementById('day-workers-checkboxes');
             box.innerHTML = workers.map(name => {
                 const checked = info.workers.includes(name) ? 'checked' : '';
+                const disabled = !isAdmin() ? 'disabled' : '';
                 return `
                     <label class="flex items-center gap-2 bg-stone-50 border border-stone-200 rounded-xl px-3 py-2 text-sm font-semibold text-slate-800 cursor-pointer hover:bg-emerald-50/60">
-                        <input type="checkbox" value="${escapeHTML(name)}" ${checked} class="day-worker-cb rounded text-emerald-700 focus:ring-emerald-600">
+                        <input type="checkbox" value="${escapeHTML(name)}" ${checked} ${disabled} class="day-worker-cb rounded text-emerald-700 focus:ring-emerald-600">
                         <span>${escapeHTML(name)}</span>
                     </label>
                 `;
@@ -768,6 +987,7 @@
         }
 
         function setDayStatus(status) {
+            if (!isAdmin()) return;
             tempDayStatus = status;
             updateDayStatusButtons();
         }
@@ -782,11 +1002,12 @@
         }
 
         function selectAllDayWorkers(checked) {
+            if (!isAdmin()) return;
             document.querySelectorAll('.day-worker-cb').forEach(cb => cb.checked = checked);
         }
 
-        function saveDayAttendance() {
-            if (!activeDayStr) return;
+        async function saveDayAttendance() {
+            if (!isAdmin() || !activeDayStr) return;
             const selectedWorkers = Array.from(document.querySelectorAll('.day-worker-cb:checked')).map(cb => cb.value);
             const note = document.getElementById('day-note-input').value.trim();
 
@@ -799,14 +1020,16 @@
                     note
                 };
             }
-            saveAttendance();
+            const savedDate = activeDayStr;
+            await persistStateToCloud();
             renderCalendar();
             closeDayModal();
-            showToast(`${activeDayStr || 'දිනය'} සටහන සුරැකුණි.`, 'success');
+            showToast(`${savedDate} සටහන සුරැකුණි.`, 'success');
         }
 
         // --- Workers Management ---
         function openWorkersModal() {
+            if (!isAdmin()) return;
             renderWorkersModalList();
             const modal = document.getElementById('workers-modal');
             modal.classList.remove('hidden');
@@ -820,14 +1043,15 @@
             modal.classList.remove('flex');
         }
 
-        function handleAddWorker(e) {
+        async function handleAddWorker(e) {
             e.preventDefault();
+            if (!isAdmin()) return;
             const input = document.getElementById('new-worker-name');
             const name = input.value.trim();
             if (!name) return;
             if (!workers.includes(name)) {
                 workers.push(name);
-                saveWorkers();
+                await persistStateToCloud();
                 renderWorkersModalList();
                 renderCalendar();
                 showToast(`"${name}" එකතු කරන ලදී.`, 'success');
@@ -835,9 +1059,10 @@
             input.value = '';
         }
 
-        function removeWorker(name) {
+        async function removeWorker(name) {
+            if (!isAdmin()) return;
             workers = workers.filter(w => w !== name);
-            saveWorkers();
+            await persistStateToCloud();
             renderWorkersModalList();
             renderCalendar();
             showToast(`"${name}" ඉවත් කරන ලදී.`, 'info');
@@ -848,14 +1073,15 @@
             el.innerHTML = workers.map(name => `
                 <div class="flex items-center justify-between bg-stone-50 border border-stone-200 rounded-xl px-3.5 py-2.5">
                     <span class="text-sm font-bold text-slate-800">👷 ${escapeHTML(name)}</span>
-                    <button type="button" onclick="removeWorker('${escapeHTML(name).replace(/'/g, "\\'")}')" class="text-xs font-semibold text-rose-600 hover:bg-rose-50 px-2.5 py-1 rounded-lg">ඉවත් කරන්න</button>
+                    <button type="button" onclick="removeWorker('${escapeHTML(name).replace(/'/g, "\'")}')" class="text-xs font-semibold text-rose-600 hover:bg-rose-50 px-2.5 py-1 rounded-lg">ඉවත් කරන්න</button>
                 </div>
             `).join('');
         }
 
         // --- General Notes ---
-        function saveGeneralNote(e) {
+        async function saveGeneralNote(e) {
             e.preventDefault();
+            if (!isAdmin()) return;
             const editId = document.getElementById('edit-note-id').value;
             const title = document.getElementById('note-title-input').value.trim();
             const body = document.getElementById('note-body-input').value.trim();
@@ -872,11 +1098,12 @@
                 document.getElementById('note-body-input').value = '';
                 showToast('සටහන සුරැකුණි.', 'success');
             }
-            saveGeneralNotesStorage();
+            await persistStateToCloud();
             renderGeneralNotes();
         }
 
         function startEditNote(id) {
+            if (!isAdmin()) return;
             const n = generalNotes.find(x => x.id === id);
             if (!n) return;
             document.getElementById('edit-note-id').value = n.id;
@@ -894,9 +1121,10 @@
             document.getElementById('note-cancel-btn').classList.add('hidden');
         }
 
-        function deleteGeneralNote(id) {
+        async function deleteGeneralNote(id) {
+            if (!isAdmin()) return;
             generalNotes = generalNotes.filter(n => n.id !== id);
-            saveGeneralNotesStorage();
+            await persistStateToCloud();
             renderGeneralNotes();
             showToast('සටහන මකා දමන ලදී.', 'info');
         }
@@ -916,7 +1144,7 @@
                         </div>
                         <p class="text-xs text-slate-700 mt-1 whitespace-pre-wrap">${escapeHTML(n.body)}</p>
                     </div>
-                    <div class="no-print flex justify-end gap-1.5 pt-1 border-t border-amber-200/50">
+                    <div class="admin-only no-print flex justify-end gap-1.5 pt-1 border-t border-amber-200/50">
                         <button type="button" onclick="startEditNote('${n.id}')" class="text-xs text-amber-800 hover:underline font-semibold">Edit</button>
                         <button type="button" onclick="deleteGeneralNote('${n.id}')" class="text-xs text-rose-700 hover:underline font-semibold">Delete</button>
                     </div>
@@ -937,9 +1165,10 @@
             ];
         }
 
-        function loadSampleData() {
+        async function loadSampleData() {
+            if (!isAdmin()) return;
             expenses = [...getSampleRecords(), ...expenses];
-            saveExpenses();
+            await persistStateToCloud();
             refreshUI();
             showToast('උදාහරණ දත්ත එක් කෙරිණි.', 'success');
         }
@@ -954,8 +1183,9 @@
             el.focus();
         }
 
-        function handleFormSubmit(e) {
+        async function handleFormSubmit(e) {
             e.preventDefault();
+            if (!isAdmin()) return;
             const editId = document.getElementById('edit-id').value;
             const date = document.getElementById('expense-date').value;
             const category = document.getElementById('expense-category').value;
@@ -974,11 +1204,12 @@
                 document.getElementById('expense-note').value = '';
                 showToast('වියදම එකතු විය.', 'success');
             }
-            saveExpenses();
+            await persistStateToCloud();
             refreshUI();
         }
 
         function startEdit(id) {
+            if (!isAdmin()) return;
             const item = expenses.find(x => x.id === id);
             if (!item) return;
             document.getElementById('edit-id').value = item.id;
@@ -1000,13 +1231,14 @@
         }
 
         function confirmDelete(id) {
+            if (!isAdmin()) return;
             const item = expenses.find(x => x.id === id);
             if (!item) return;
             document.getElementById('modal-title').textContent = 'වියදම මකන්නද?';
             document.getElementById('modal-message').textContent = `${item.date} (${formatCurrency(item.amount)}) මකා දැමීමට විශ්වාසද?`;
-            pendingModalAction = () => {
+            pendingModalAction = async () => {
                 expenses = expenses.filter(x => x.id !== id);
-                saveExpenses();
+                await persistStateToCloud();
                 refreshUI();
                 showToast('මකා දමන ලදී.', 'info');
             };
@@ -1014,12 +1246,13 @@
         }
 
         function openCycleModal() {
+            if (!isAdmin()) return;
             if (!expenses.length) return showToast('මැකීමට වාර්තා නොමැත.', 'info');
             document.getElementById('modal-title').textContent = 'නව මුරයක් ආරම්භ කරන්නද?';
             document.getElementById('modal-message').textContent = 'මෙමගින් දැනට ඇති සියලුම වියදම් මැකේ. මකා දැමීමට පෙර Backup / CSV බාගන්න.';
-            pendingModalAction = () => {
+            pendingModalAction = async () => {
                 expenses = [];
-                saveExpenses();
+                await persistStateToCloud();
                 refreshUI();
                 showToast('නව මුරය ආරම්භ විය.', 'success');
             };
@@ -1037,8 +1270,8 @@
             pendingModalAction = null;
         }
 
-        document.getElementById('modal-confirm-btn').addEventListener('click', () => {
-            if (typeof pendingModalAction === 'function') pendingModalAction();
+        document.getElementById('modal-confirm-btn').addEventListener('click', async () => {
+            if (typeof pendingModalAction === 'function') await pendingModalAction();
             closeModal();
         });
 
@@ -1126,7 +1359,7 @@
                     </div>
                     <div class="flex items-center justify-between sm:justify-end gap-3">
                         <span class="text-base font-extrabold text-slate-900">${formatCurrency(item.amount)}</span>
-                        <div class="no-print flex gap-1">
+                        <div class="admin-only no-print flex gap-1">
                             <button type="button" onclick="startEdit('${item.id}')" class="p-2 text-slate-500 hover:text-amber-700 rounded-lg"><i data-lucide="pencil" class="w-4 h-4"></i></button>
                             <button type="button" onclick="confirmDelete('${item.id}')" class="p-2 text-slate-500 hover:text-rose-700 rounded-lg"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
                         </div>
@@ -1140,14 +1373,18 @@
         function exportToCSV() {
             const data = getFilteredExpenses();
             if (!data.length) return showToast('වාර්තා නොමැත.', 'error');
-            let csv = '\uFEFFදිනය,වර්ගය,විස්තරය,මුදල\n';
+            let csv = '﻿දිනය,වර්ගය,විස්තරය,මුදල
+';
             let total = 0;
             data.forEach(item => {
                 const amt = parseFloat(item.amount) || 0;
                 total += amt;
-                csv += `${item.date},"${(CATEGORIES[item.category]?.label || item.category).replace(/,/g,' ')}","${(item.note||'').replace(/,/g,' ')}",${amt.toFixed(2)}\n`;
+                csv += `${item.date},"${(CATEGORIES[item.category]?.label || item.category).replace(/,/g,' ')}","${(item.note||'').replace(/,/g,' ')}",${amt.toFixed(2)}
+`;
             });
-            csv += `\n,,මුළු එකතුව,${total.toFixed(2)}\n`;
+            csv += `
+,,මුළු එකතුව,${total.toFixed(2)}
+`;
             const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
@@ -1170,8 +1407,12 @@
                     info.workers.forEach(w => { if (wCounts[w] !== undefined) wCounts[w]++; });
                 }
             });
-            let text = `💎 *පතල් වියදම් සාරාංශය* 💎\n💰 *මුළු වියදම:* ${formatCurrency(total)}\n🗓️ *${calYear} ${SINHALA_MONTHS[calMonth]} සේවක වැඩ දින:*\n`;
-            workers.forEach(w => text += `• ${w}: ${wCounts[w]} දින\n`);
+            let text = `💎 *පතල් වියදම් සාරාංශය* 💎
+💰 *මුළු වියදම:* ${formatCurrency(total)}
+🗓️ *${calYear} ${SINHALA_MONTHS[calMonth]} සේවක වැඩ දින:*
+`;
+            workers.forEach(w => text += `• ${w}: ${wCounts[w]} දින
+`);
             const ta = document.createElement('textarea');
             ta.value = text; document.body.appendChild(ta); ta.select();
             document.execCommand('copy'); document.body.removeChild(ta);
